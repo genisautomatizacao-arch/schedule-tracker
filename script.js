@@ -1,245 +1,211 @@
-// script.js - Agenda de Embarque & Cursos
+// script.js – Agenda de Embarque & Cursos Tracker (versão ajustada)
 
-// Utility: simple date formatter (pt-BR)
-function formatDate(dateStr) {
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('pt-BR');
+// Chave para localStorage
+const STORAGE_KEY = "agendaData";
+
+// Estrutura de dados
+let agenda = { dias: [], cursos: [] };
+
+// Utilidades
+function uuid() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
-// Data handling – choose storage method
-const STORAGE_KEY = 'scheduleData';
-let useLocal = true; // default to localStorage; if API available, we can switch
-
-function loadData() {
-  if (useLocal) {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-    // first load: try to fetch mock.json
-    return fetch('data/mock.json')
-      .then((r) => r.json())
-      .then((data) => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-        return data;
-      })
-      .catch(() => ({ days: [], courses: [] }));
-  } else {
-    // API fallback
-    return fetch('/api/schedule')
-      .then((r) => r.json())
-      .catch(() => ({ days: [], courses: [] }));
-  }
+function saveToLocal() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(agenda));
+  if (window.syncEndpoint) syncToServer();
 }
 
-function saveData(data) {
-  if (useLocal) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return Promise.resolve();
-  } else {
-    return fetch('/api/schedule', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    }).then((r) => r.json());
-  }
+function loadFromLocal() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) agenda = JSON.parse(raw);
 }
 
-// UI rendering
-function renderDashboard(data) {
+// ---------- UI ----------
+function renderTabs() {
+  const tabs = document.querySelectorAll("nav button.tab");
+  const sections = document.querySelectorAll("section.tab-content");
+  tabs.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.tab;
+      sections.forEach(sec => {
+        sec.style.display = sec.id === target ? "block" : "none";
+      });
+      tabs.forEach(t => t.classList.toggle("active", t === btn));
+    });
+  });
+  // mostra a primeira aba por padrão
+  tabs[0].click();
+}
+
+function renderDashboard() {
   const stats = {
-    embarque: 0,
-    folga: 0,
-    trabalho: 0,
-    treinamento: 0,
+    Embarque: 0,
+    Folga: 0,
+    Trabalhado: 0,
+    Treinamento: 0
   };
-  data.days.forEach((d) => {
-    if (d.type === 'embarque') stats.embarque++;
-    else if (d.type === 'folga') stats.folga++;
-    else if (d.type === 'trabalho') stats.trabalho++;
-    else if (d.type === 'treinamento') stats.treinamento++;
+  agenda.dias.forEach(d => {
+    if (stats[d.tipo] !== undefined) stats[d.tipo]++;
   });
-  document.getElementById('stats-embarque').querySelector('.value').textContent = stats.embarque;
-  document.getElementById('stats-folga').querySelector('.value').textContent = stats.folga;
-  document.getElementById('stats-trabalho').querySelector('.value').textContent = stats.trabalho;
-  document.getElementById('stats-treinamento').querySelector('.value').textContent = stats.treinamento;
+  document.querySelector("#stats-embarque .value").textContent = stats.Embarque;
+  document.querySelector("#stats-folga .value").textContent = stats.Folga;
+  document.querySelector("#stats-trabalho .value").textContent = stats.Trabalhado;
+  document.querySelector("#stats-treinamento .value").textContent = stats.Treinamento;
 
-  // próximos vencimentos de cursos (next 5)
-  const upcoming = data.courses
-    .filter((c) => new Date(c.expiration) > new Date())
-    .sort((a, b) => new Date(a.expiration) - new Date(b.expiration))
-    .slice(0, 5);
-  const ul = document.getElementById('upcoming-courses').querySelector('ul');
-  ul.innerHTML = '';
-  upcoming.forEach((c) => {
-    const li = document.createElement('li');
-    li.textContent = `${c.name} – vence em ${formatDate(c.expiration)}`;
-    ul.appendChild(li);
-  });
+  // Próximos vencimentos de cursos (30 dias antes)
+  const upcomingUl = document.querySelector("#upcoming-courses ul");
+  upcomingUl.innerHTML = "";
+  const today = new Date();
+  agenda.cursos
+    .filter(c => new Date(c.validade) - today <= 30 * 24 * 60 * 60 * 1000 && new Date(c.validade) >= today)
+    .forEach(c => {
+      const li = document.createElement("li");
+      li.textContent = `${c.nome} – vence em ${Math.round((new Date(c.validade) - today) / (24 * 60 * 60 * 1000))} dias`;
+      upcomingUl.appendChild(li);
+    });
 }
 
-function renderDays(data) {
-  const tbody = document.getElementById('days-body');
-  tbody.innerHTML = '';
-  data.days.forEach((d, idx) => {
-    const tr = document.createElement('tr');
+function renderDiasTable() {
+  const tbody = document.getElementById("days-body");
+  tbody.innerHTML = "";
+  agenda.dias.forEach(d => {
+    const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td>${d.type}</td>
-      <td>${formatDate(d.date)}</td>
-      <td>${d.note || ''}</td>
-      <td>
-        <button class="edit-btn" data-idx="${idx}">✏️</button>
-        <button class="del-btn" data-idx="${idx}">🗑️</button>
-      </td>`;
+      <td>${d.tipo}</td>
+      <td>${d.data}</td>
+      <td>${d.detalhe || "-"}</td>
+      <td><button class="delete-btn" data-id="${d.id}">🗑️</button></td>
+    `;
     tbody.appendChild(tr);
   });
-}
-
-function renderCourses(data) {
-  const tbody = document.getElementById('courses-body');
-  tbody.innerHTML = '';
-  data.courses.forEach((c, idx) => {
-    const tr = document.createElement('tr');
-    const today = new Date();
-    const exp = new Date(c.expiration);
-    const status = exp < today ? 'Vencido' : 'Válido';
-    tr.innerHTML = `
-      <td>${c.name}</td>
-      <td>${formatDate(c.completed)}</td>
-      <td>${formatDate(c.expiration)} (${status})</td>
-      <td>
-        <button class="edit-btn" data-idx="${idx}">✏️</button>
-        <button class="del-btn" data-idx="${idx}">🗑️</button>
-      </td>`;
-    tbody.appendChild(tr);
+  // eventos de remoção
+  tbody.querySelectorAll(".delete-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      agenda.dias = agenda.dias.filter(d => d.id !== id);
+      saveToLocal();
+      renderAll();
+    });
   });
 }
 
-// Modal handling
-const modal = document.getElementById('modal');
-const modalTitle = document.getElementById('modal-title');
-const modalForm = document.getElementById('modal-form');
-const modalFields = document.getElementById('modal-fields');
-let currentMode = null; // 'day' or 'course'
-let editIndex = null;
+function renderCursosTable() {
+  const tbody = document.getElementById("courses-body");
+  tbody.innerHTML = "";
+  agenda.cursos.forEach(c => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${c.nome}</td>
+      <td>${c.realizado}</td>
+      <td>${c.validade}</td>
+      <td><button class="delete-btn" data-id="${c.id}">🗑️</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll(".delete-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.id;
+      agenda.cursos = agenda.cursos.filter(c => c.id !== id);
+      saveToLocal();
+      renderAll();
+    });
+  });
+}
 
-function openModal(mode, idx = null) {
-  currentMode = mode;
-  editIndex = idx;
-  modalFields.innerHTML = '';
-  if (mode === 'day') {
-    modalTitle.textContent = idx === null ? 'Adicionar Dia' : 'Editar Dia';
-    modalFields.innerHTML = `
+function openModal(type) {
+  const modal = document.getElementById("modal");
+  const title = document.getElementById("modal-title");
+  const form = document.getElementById("modal-form");
+  form.innerHTML = "";
+  if (type === "dia") {
+    title.textContent = "Adicionar Dia";
+    form.innerHTML = `
       <label>Tipo</label>
-      <select name="type" required>
-        <option value="embarque">Embarque</option>
-        <option value="folga">Folga</option>
-        <option value="trabalho">Trabalhado</option>
-        <option value="treinamento">Treinamento</option>
+      <select name="tipo" required>
+        <option value="Embarque">Embarque</option>
+        <option value="Folga">Folga</option>
+        <option value="Trabalhado">Trabalhado</option>
+        <option value="Treinamento">Treinamento</option>
       </select>
       <label>Data</label>
-      <input type="date" name="date" required />
-      <label>Observação</label>
-      <input type="text" name="note" />`;
-  } else if (mode === 'course') {
-    modalTitle.textContent = idx === null ? 'Novo Curso' : 'Editar Curso';
-    modalFields.innerHTML = `
+      <input type="date" name="data" required />
+    `;
+  } else {
+    title.textContent = "Adicionar Curso";
+    form.innerHTML = `
       <label>Nome do Curso</label>
-      <input type="text" name="name" required />
-      <label>Data de Conclusão</label>
-      <input type="date" name="completed" required />
-      <label>Data de Vencimento</label>
-      <input type="date" name="expiration" required />`;
+      <input type="text" name="nome" required />
+      <label>Data de Realização</label>
+      <input type="date" name="realizado" required />
+      <label>Data de Validade</label>
+      <input type="date" name="validade" required />
+    `;
   }
-  modal.classList.add('active');
+  modal.classList.add("active");
+  form.onsubmit = e => {
+    e.preventDefault();
+    const data = new FormData(form);
+    if (type === "dia") {
+      agenda.dias.push({
+        id: uuid(),
+        tipo: data.get("tipo"),
+        data: data.get("data"),
+        detalhe: ""
+      });
+    } else {
+      agenda.cursos.push({
+        id: uuid(),
+        nome: data.get("nome"),
+        realizado: data.get("realizado"),
+        validade: data.get("validade")
+      });
+    }
+    saveToLocal();
+    renderAll();
+    closeModal();
+  };
 }
 
 function closeModal() {
-  modal.classList.remove('active');
+  document.getElementById("modal").classList.remove("active");
 }
 
-document.getElementById('modal-close').addEventListener('click', closeModal);
-window.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-
-modalForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const formData = new FormData(modalForm);
-  const dataObj = Object.fromEntries(formData.entries());
-  const fullData = await loadData();
-  if (currentMode === 'day') {
-    if (editIndex !== null) fullData.days[editIndex] = dataObj; else fullData.days.push(dataObj);
-  } else if (currentMode === 'course') {
-    if (editIndex !== null) fullData.courses[editIndex] = dataObj; else fullData.courses.push(dataObj);
-  }
-  await saveData(fullData);
-  renderAll(fullData);
-  closeModal();
-});
-
-// Tab navigation
-document.querySelectorAll('.tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    const target = btn.dataset.tab;
-    document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
-    document.getElementById(target).classList.add('active');
-  });
-});
-
-// Add button actions
-document.getElementById('add-day-btn').addEventListener('click', () => openModal('day'));
-document.getElementById('add-course-btn').addEventListener('click', () => openModal('course'));
-
-// Edit / Delete delegation
-document.getElementById('days-body').addEventListener('click', async (e) => {
-  if (e.target.classList.contains('edit-btn')) {
-    const idx = Number(e.target.dataset.idx);
-    const fullData = await loadData();
-    const day = fullData.days[idx];
-    openModal('day', idx);
-    // pre‑fill fields after modal opens (use setTimeout to wait for DOM)
-    setTimeout(() => {
-      modalForm.type.value = day.type;
-      modalForm.date.value = day.date;
-      modalForm.note.value = day.note || '';
-    }, 0);
-  } else if (e.target.classList.contains('del-btn')) {
-    const idx = Number(e.target.dataset.idx);
-    const fullData = await loadData();
-    fullData.days.splice(idx, 1);
-    await saveData(fullData);
-    renderAll(fullData);
-  }
-});
-
-document.getElementById('courses-body').addEventListener('click', async (e) => {
-  if (e.target.classList.contains('edit-btn')) {
-    const idx = Number(e.target.dataset.idx);
-    const fullData = await loadData();
-    const course = fullData.courses[idx];
-    openModal('course', idx);
-    setTimeout(() => {
-      modalForm.name.value = course.name;
-      modalForm.completed.value = course.completed;
-      modalForm.expiration.value = course.expiration;
-    }, 0);
-  } else if (e.target.classList.contains('del-btn')) {
-    const idx = Number(e.target.dataset.idx);
-    const fullData = await loadData();
-    fullData.courses.splice(idx, 1);
-    await saveData(fullData);
-    renderAll(fullData);
-  }
-});
-
-async function renderAll(data) {
-  renderDashboard(data);
-  renderDays(data);
-  renderCourses(data);
+function renderAll() {
+  renderDashboard();
+  renderDiasTable();
+  renderCursosTable();
 }
 
-// Initial load
-loadData().then((data) => {
-  // data may be a Promise when using fetch for mock.json
-  if (data.then) data.then(renderAll);
-  else renderAll(data);
-});
+// ---------- Sync opcional ----------
+async function syncToServer() {
+  if (!window.syncEndpoint) return;
+  try {
+    await fetch(window.syncEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(agenda)
+    });
+  } catch (e) {
+    console.warn("Sincronização falhou", e);
+  }
+}
+
+// ---------- Inicialização ----------
+function init() {
+  loadFromLocal();
+  renderTabs();
+  renderAll();
+  // botões de abrir modal
+  document.getElementById("add-day-btn").addEventListener("click", () => openModal("dia"));
+  document.getElementById("add-course-btn").addEventListener("click", () => openModal("curso"));
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  // endpoint opcional (substitua se houver backend)
+  // window.syncEndpoint = "https://<seu-endpoint>.vercel.app/api/sync";
+}
+
+window.onload = init;
