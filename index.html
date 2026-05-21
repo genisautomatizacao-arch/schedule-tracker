@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agenda de Embarque & Cursos</title>
+  <link rel="stylesheet" href="index.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <header>
+    <h1>📅 Agenda Pessoal</h1>
+  </header>
+  <nav class="tabs">
+    <button class="tab active" data-tab="dashboard">Resumo</button>
+    <button class="tab" data-tab="days">Dias</button>
+    <button class="tab" data-tab="courses">Cursos</button>
+  </nav>
+  <main id="content">
+    <!-- Dashboard view -->
+    <section id="dashboard" class="tab-content active">
+      <div class="card grid">
+        <div class="card" id="stats-embarque"><h2>Embarques</h2><div class="value">0</div></div>
+        <div class="card" id="stats-folga"><h2>Folgas</h2><div class="value">0</div></div>
+        <div class="card" id="stats-trabalho"><h2>Trabalhados</h2><div class="value">0</div></div>
+        <div class="card" id="stats-treinamento"><h2>Treinamentos</h2><div class="value">0</div></div>
+        <div class="card" id="upcoming-courses"><h2>Próximos Vencimentos</h2><ul></ul></div>
+      </div>
+    </section>
+
+    <!-- Days view -->
+    <section id="days" class="tab-content">
+      <button class="add-btn" id="add-day-btn">+ Adicionar Dia</button>
+      <table class="data-table">
+        <thead>
+          <tr><th>Tipo</th><th>Data</th><th>Observação</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="days-body"></tbody>
+      </table>
+    </section>
+
+    <!-- Courses view -->
+    <section id="courses" class="tab-content">
+      <button class="add-btn" id="add-course-btn">+ Novo Curso</button>
+      <table class="data-table">
+        <thead>
+          <tr><th>Curso</th><th>Concluído</th><th>Vencimento</th><th>Ações</th></tr>
+        </thead>
+        <tbody id="courses-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- Modal (reused for day and course) -->
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <span class="close" id="modal-close">&times;</span>
+      <h2 id="modal-title"></h2>
+      <form id="modal-form">
+        <!-- dynamic fields inserted by script -->
+        <div id="modal-fields"></div>
+        <button type="submit" class="save-btn">Salvar</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
